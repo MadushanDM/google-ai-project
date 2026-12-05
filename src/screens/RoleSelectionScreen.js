@@ -28,6 +28,8 @@ const ROLE_OPTIONS = [
 export default function RoleSelectionScreen({
   initialRole = '',
   userName = '',
+  loading = false,
+  authError = '',
   onBack,
   onConfirmRole,
 }) {
@@ -103,6 +105,11 @@ export default function RoleSelectionScreen({
       </View>
 
       <View style={styles.footer}>
+        {authError ? (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorBannerText}>{authError}</Text>
+          </View>
+        ) : null}
         {!selectedRole ? (
           <Text style={styles.helperText}>
             Select Farmer or Buyer to continue
@@ -112,6 +119,7 @@ export default function RoleSelectionScreen({
           title="Continue"
           variant="primary"
           size="lg"
+          loading={loading}
           disabled={!selectedRole}
           onPress={handleContinue}
         />
@@ -217,6 +225,17 @@ const styles = StyleSheet.create({
   },
   footer: {
     width: '100%',
+  },
+  errorBanner: {
+    backgroundColor: COLORS.dangerLight,
+    borderRadius: RADIUS.sm,
+    padding: SPACING.sm + 2,
+    marginBottom: SPACING.sm,
+  },
+  errorBannerText: {
+    fontSize: 12,
+    color: COLORS.danger,
+    textAlign: 'center',
   },
   helperText: {
     ...TYPOGRAPHY.caption,

@@ -18,6 +18,8 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * forgot-password feedback, and temporary Google sign-in action.
  */
 export default function LoginScreen({
+  loading = false,
+  authError = '',
   onBack,
   onLoginSuccess,
   onGoogleLogin,
@@ -55,6 +57,7 @@ export default function LoginScreen({
       onLoginSuccess({
         name: displayName,
         email: trimmedEmail,
+        password,
         authMethod: 'email',
       });
     }
@@ -157,6 +160,12 @@ export default function LoginScreen({
           </TouchableOpacity>
         </View>
 
+        {authError ? (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorBannerText}>{authError}</Text>
+          </View>
+        ) : null}
+
         {infoMessage ? (
           <View style={styles.infoBanner}>
             <Text style={styles.infoBannerText}>{infoMessage}</Text>
@@ -167,6 +176,7 @@ export default function LoginScreen({
           title="Login"
           variant="primary"
           size="md"
+          loading={loading}
           onPress={handleLogin}
           style={styles.loginButton}
         />
@@ -269,6 +279,17 @@ const styles = StyleSheet.create({
   infoBannerText: {
     fontSize: 12,
     color: COLORS.primaryDark,
+    lineHeight: 17,
+  },
+  errorBanner: {
+    backgroundColor: COLORS.dangerLight,
+    borderRadius: RADIUS.sm,
+    padding: SPACING.sm + 2,
+    marginBottom: SPACING.base,
+  },
+  errorBannerText: {
+    fontSize: 12,
+    color: COLORS.danger,
     lineHeight: 17,
   },
   loginButton: {

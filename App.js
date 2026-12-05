@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import {
   Platform,
@@ -32,6 +32,15 @@ import RegisterScreen from './src/screens/RegisterScreen';
 import RoleSelectionScreen from './src/screens/RoleSelectionScreen';
 import SplashScreen from './src/screens/SplashScreen';
 import WelcomeScreen from './src/screens/WelcomeScreen';
+import {
+  formatFirebaseError,
+  loginUser,
+  logoutUser,
+  registerUser,
+  subscribeToAuthChanges,
+  updateUserProfile,
+} from './src/services/authService';
+import { isFirebaseConfigured } from './src/services/firebase';
 
 const FARMER_TABS = [
   { key: 'home', label: 'Home', icon: '⌂' },
@@ -192,6 +201,9 @@ export default function App() {
   const [currentScreen, setCurrentScreen] = useState('splash');
   const [authOrigin, setAuthOrigin] = useState('login');
   const [user, setUser] = useState(null);
+  const [pendingRegistration, setPendingRegistration] = useState(null);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
 
   // Farmer state
   const [farmerListings, setFarmerListings] = useState(INITIAL_FARMER_LISTINGS);
@@ -209,30 +221,95 @@ export default function App() {
   const [favorites, setFavorites] = useState({ 'farm-1': true });
   const [overlayScreen, setOverlayScreen] = useState('');
 
-  const handleAuthComplete = (authUser, originScreen) => {
-    setAuthOrigin(originScreen);
-    setUser((prev) => ({
-      ...authUser,
-      role: prev?.role || '',
-    }));
+  useEffect(() => {
+    const unsubscribe = subscribeToAuthChanges((profile) => {
+      if (profile) {
+        setUser(profile);
+        setPendingRegistration(null);
+        setCurrentScreen((prev) => {
+          if (prev === 'splash' || prev === 'welcome' || prev === 'login' || prev === 'register') {
+            return profile.role ? 'home' : 'roleSelection';
+          }
+          return prev;
+        });
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  const handleLoginSubmit = async ({ email, password }) => {
+    setAuthError('');
+    setAuthLoading(true);
+    try {
+      const profile = await loginUser({ email, password });
+      setPendingRegistration(null);
+      setUser(profile);
+      setFarmerTab('home');
+      setBuyerTab('home');
+      setCurrentScreen(profile.role ? 'home' : 'roleSelection');
+    } catch (error) {
+      setAuthError(formatFirebaseError(error));
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleRegisterContinue = (regData) => {
+    setAuthError('');
+    setAuthOrigin('register');
+    setPendingRegistration({
+      fullName: regData.fullName || regData.name,
+      email: regData.email,
+      password: regData.password,
+    });
     setCurrentScreen('roleSelection');
   };
 
-  const handleSelectRole = (role) => {
-    setUser((prev) => ({
-      ...(prev || { name: 'Guest User', email: 'guest@agrirescue.app' }),
-      role,
-    }));
-    setFarmerTab('home');
-    setBuyerTab('home');
-    setIsAddingProduct(false);
-    setSelectedProductId('');
-    setOverlayScreen('');
-    setCurrentScreen('home');
+  const handleSelectRole = async (role) => {
+    setAuthError('');
+    setAuthLoading(true);
+    try {
+      if (pendingRegistration) {
+        const createdProfile = await registerUser({
+          fullName: pendingRegistration.fullName,
+          email: pendingRegistration.email,
+          password: pendingRegistration.password,
+          role,
+        });
+        setUser(createdProfile);
+        setPendingRegistration(null);
+      } else if (user?.uid) {
+        const updatedProfile = await updateUserProfile(user.uid, { role });
+        setUser(updatedProfile || { ...user, role });
+      }
+      setFarmerTab('home');
+      setBuyerTab('home');
+      setIsAddingProduct(false);
+      setSelectedProductId('');
+      setOverlayScreen('');
+      setCurrentScreen('home');
+    } catch (error) {
+      setAuthError(formatFirebaseError(error));
+    } finally {
+      setAuthLoading(false);
+    }
   };
 
-  const handleLogout = () => {
+  const handleUpdateUserProfile = async (updates) => {
+    if (!user?.uid) {
+      throw new Error('No signed-in user found.');
+    }
+    const updatedProfile = await updateUserProfile(user.uid, updates);
+    if (updatedProfile) {
+      setUser(updatedProfile);
+    }
+  };
+
+  const handleLogout = async () => {
+    setAuthError('');
+    await logoutUser();
     setUser(null);
+    setPendingRegistration(null);
     setIsAddingProduct(false);
     setSelectedProductId('');
     setOverlayScreen('');
@@ -369,7 +446,10 @@ export default function App() {
     <ProfileScreen
       userName={user?.name || `AgriRescue ${roleLabel}`}
       userEmail={user?.email || 'user@agrirescue.app'}
+      userLocation={user?.location || ''}
       role={roleLabel}
+      isFirebaseBacked={isFirebaseConfigured && Boolean(user?.uid)}
+      onUpdateProfile={handleUpdateUserProfile}
       onOpenPrimaryWork={() => {
         if (roleLabel === 'Farmer') {
           setFarmerTab('listings');
@@ -585,8 +665,14 @@ export default function App() {
     if (currentScreen === 'welcome') {
       return (
         <WelcomeScreen
-          onGetStarted={() => setCurrentScreen('login')}
-          onCreateAccount={() => setCurrentScreen('register')}
+          onGetStarted={() => {
+            setAuthError('');
+            setCurrentScreen('login');
+          }}
+          onCreateAccount={() => {
+            setAuthError('');
+            setCurrentScreen('register');
+          }}
         />
       );
     }
@@ -594,10 +680,22 @@ export default function App() {
     if (currentScreen === 'login') {
       return (
         <LoginScreen
-          onBack={() => setCurrentScreen('welcome')}
-          onLoginSuccess={(authUser) => handleAuthComplete(authUser, 'login')}
-          onGoogleLogin={(authUser) => handleAuthComplete(authUser, 'login')}
-          onNavigateToRegister={() => setCurrentScreen('register')}
+          loading={authLoading}
+          authError={authError}
+          onBack={() => {
+            setAuthError('');
+            setCurrentScreen('welcome');
+          }}
+          onLoginSuccess={handleLoginSubmit}
+          onGoogleLogin={() =>
+            setAuthError(
+              'Google Sign-In requires OAuth client setup. Use Email & Password with Firebase Auth.'
+            )
+          }
+          onNavigateToRegister={() => {
+            setAuthError('');
+            setCurrentScreen('register');
+          }}
         />
       );
     }
@@ -605,14 +703,22 @@ export default function App() {
     if (currentScreen === 'register') {
       return (
         <RegisterScreen
-          onBack={() => setCurrentScreen('welcome')}
-          onRegisterSuccess={(authUser) =>
-            handleAuthComplete(authUser, 'register')
+          loading={authLoading}
+          authError={authError}
+          onBack={() => {
+            setAuthError('');
+            setCurrentScreen('welcome');
+          }}
+          onRegisterSuccess={handleRegisterContinue}
+          onGoogleRegister={() =>
+            setAuthError(
+              'Google Sign-Up requires OAuth client setup. Use Email & Password with Firebase Auth.'
+            )
           }
-          onGoogleRegister={(authUser) =>
-            handleAuthComplete(authUser, 'register')
-          }
-          onNavigateToLogin={() => setCurrentScreen('login')}
+          onNavigateToLogin={() => {
+            setAuthError('');
+            setCurrentScreen('login');
+          }}
         />
       );
     }
@@ -621,8 +727,13 @@ export default function App() {
       return (
         <RoleSelectionScreen
           initialRole={user?.role || ''}
-          userName={user?.name || ''}
-          onBack={() => setCurrentScreen(authOrigin)}
+          userName={pendingRegistration?.fullName || user?.name || ''}
+          loading={authLoading}
+          authError={authError}
+          onBack={() => {
+            setAuthError('');
+            setCurrentScreen(user?.uid ? 'home' : authOrigin);
+          }}
           onConfirmRole={handleSelectRole}
         />
       );

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import CustomButton from '../components/CustomButton';
+import InputField from '../components/InputField';
 import { COLORS } from '../constants/colors';
 import {
   COMMON_STYLES,
@@ -24,7 +25,10 @@ import {
 export default function ProfileScreen({
   userName = 'AgriRescue User',
   userEmail = 'user@agrirescue.app',
+  userLocation = '',
   role = 'Buyer',
+  isFirebaseBacked = false,
+  onUpdateProfile,
   onOpenPrimaryWork,
   onOpenOrders,
   onOpenAIRecommendations,
@@ -33,7 +37,44 @@ export default function ProfileScreen({
   onLogout,
 }) {
   const [showHelp, setShowHelp] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editName, setEditName] = useState(userName);
+  const [editLocation, setEditLocation] = useState(userLocation);
+  const [saving, setSaving] = useState(false);
+  const [profileMessage, setProfileMessage] = useState('');
+  const [profileError, setProfileError] = useState('');
   const isFarmer = role === 'Farmer';
+
+  useEffect(() => {
+    setEditName(userName);
+    setEditLocation(userLocation);
+  }, [userName, userLocation]);
+
+  const handleSaveProfile = async () => {
+    if (!editName.trim()) {
+      setProfileError('Name cannot be empty.');
+      return;
+    }
+    setProfileError('');
+    setProfileMessage('');
+    if (!onUpdateProfile) {
+      setIsEditing(false);
+      return;
+    }
+    setSaving(true);
+    try {
+      await onUpdateProfile({
+        fullName: editName.trim(),
+        location: editLocation.trim(),
+      });
+      setProfileMessage('Profile updated.');
+      setIsEditing(false);
+    } catch (error) {
+      setProfileError(error.message || 'Could not update profile.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const menuItems = [
     {
@@ -69,6 +110,17 @@ export default function ProfileScreen({
       onPress: onOpenImpactDashboard,
     },
     {
+      key: 'editProfile',
+      icon: '✎',
+      title: 'Edit Profile',
+      subtitle: userLocation ? `Location: ${userLocation}` : 'Update name & location',
+      onPress: () => {
+        setProfileError('');
+        setProfileMessage('');
+        setIsEditing((prev) => !prev);
+      },
+    },
+    {
       key: 'switchRole',
       icon: '⇄',
       title: 'Switch Role',
@@ -100,16 +152,62 @@ export default function ProfileScreen({
 
         <Text style={TYPOGRAPHY.h2}>{userName}</Text>
         <Text style={styles.emailText}>{userEmail}</Text>
+        {userLocation ? (
+          <Text style={styles.locationText}>📍 {userLocation}</Text>
+        ) : null}
 
         <View style={styles.badgesRow}>
           <View style={COMMON_STYLES.badge}>
             <Text style={COMMON_STYLES.badgeText}>Role: {role}</Text>
           </View>
           <View style={styles.sampleBadge}>
-            <Text style={styles.sampleBadgeText}>Sample Session</Text>
+            <Text style={styles.sampleBadgeText}>
+              {isFirebaseBacked ? 'Firebase Synced' : 'Sample Session'}
+            </Text>
           </View>
         </View>
       </View>
+
+      {profileMessage ? (
+        <View style={styles.helpCard}>
+          <Text style={styles.helpTitle}>{profileMessage}</Text>
+        </View>
+      ) : null}
+
+      {isEditing ? (
+        <View style={styles.editCard}>
+          <Text style={styles.editTitle}>Update Profile</Text>
+          <InputField
+            label="Full Name"
+            value={editName}
+            onChangeText={setEditName}
+            placeholder="Your full name"
+            error={profileError}
+          />
+          <InputField
+            label="Location"
+            value={editLocation}
+            onChangeText={setEditLocation}
+            placeholder="e.g. Kandy"
+          />
+          <View style={styles.editActions}>
+            <CustomButton
+              title="Save Changes"
+              variant="primary"
+              size="sm"
+              loading={saving}
+              onPress={handleSaveProfile}
+              style={styles.saveBtn}
+            />
+            <CustomButton
+              title="Cancel"
+              variant="outline"
+              size="sm"
+              onPress={() => setIsEditing(false)}
+            />
+          </View>
+        </View>
+      ) : null}
 
       {/* Navigation Menu */}
       <View style={styles.menuCard}>
@@ -191,7 +289,25 @@ const styles = StyleSheet.create({
   emailText: {
     ...TYPOGRAPHY.caption,
     marginTop: 2,
+    marginBottom: SPACING.xs,
+  },
+  locationText: {
+    ...TYPOGRAPHY.caption,
     marginBottom: SPACING.sm,
+  },
+  editCard: {
+    ...COMMON_STYLES.card,
+    marginBottom: SPACING.base,
+  },
+  editTitle: {
+    ...TYPOGRAPHY.h3,
+    marginBottom: SPACING.md,
+  },
+  editActions: {
+    gap: SPACING.sm,
+  },
+  saveBtn: {
+    marginBottom: 0,
   },
   badgesRow: {
     flexDirection: 'row',

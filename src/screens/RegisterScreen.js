@@ -18,6 +18,8 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * before proceeding to Farmer/Buyer role selection.
  */
 export default function RegisterScreen({
+  loading = false,
+  authError = '',
   onBack,
   onRegisterSuccess,
   onGoogleRegister,
@@ -57,7 +59,9 @@ export default function RegisterScreen({
     if (onRegisterSuccess) {
       onRegisterSuccess({
         name: trimmedName,
+        fullName: trimmedName,
         email: trimmedEmail,
+        password,
         authMethod: 'email',
       });
     }
@@ -142,10 +146,17 @@ export default function RegisterScreen({
           error={errors.password}
         />
 
+        {authError ? (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorBannerText}>{authError}</Text>
+          </View>
+        ) : null}
+
         <CustomButton
           title="Sign Up"
           variant="primary"
           size="md"
+          loading={loading}
           onPress={handleSignUp}
           style={styles.signUpButton}
         />
@@ -222,6 +233,17 @@ const styles = StyleSheet.create({
   },
   signUpButton: {
     marginTop: SPACING.xs,
+  },
+  errorBanner: {
+    backgroundColor: COLORS.dangerLight,
+    borderRadius: RADIUS.sm,
+    padding: SPACING.sm + 2,
+    marginBottom: SPACING.sm,
+  },
+  errorBannerText: {
+    fontSize: 12,
+    color: COLORS.danger,
+    lineHeight: 17,
   },
   dividerRow: {
     flexDirection: 'row',
