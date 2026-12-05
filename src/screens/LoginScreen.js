@@ -23,6 +23,8 @@ export default function LoginScreen({
   onBack,
   onLoginSuccess,
   onGoogleLogin,
+  onFacebookLogin,
+  onForgotPassword,
   onNavigateToRegister,
 }) {
   const [email, setEmail] = useState('');
@@ -70,9 +72,44 @@ export default function LoginScreen({
     setInfoMessage('Sample credentials filled. Tap Login to continue.');
   };
 
-  const handleForgotPassword = () => {
+  const handleForgotPassword = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setErrors((prev) => ({
+        ...prev,
+        email: 'Enter your email address above to reset your password.',
+      }));
+      setInfoMessage('');
+      return;
+    }
+    if (!EMAIL_REGEX.test(trimmedEmail)) {
+      setErrors((prev) => ({
+        ...prev,
+        email: 'Please enter a valid email address.',
+      }));
+      setInfoMessage('');
+      return;
+    }
+
+    setErrors((prev) => ({ ...prev, email: '' }));
+    if (onForgotPassword) {
+      try {
+        const message = await onForgotPassword(trimmedEmail);
+        setInfoMessage(
+          message || `Password reset instructions sent to ${trimmedEmail}.`
+        );
+      } catch (err) {
+        setInfoMessage('');
+        setErrors((prev) => ({
+          ...prev,
+          email: err.message || 'Could not send password reset email.',
+        }));
+      }
+      return;
+    }
+
     setInfoMessage(
-      'Sample reset notice: Password recovery will connect once backend auth is enabled.'
+      `Password reset instructions sent to ${trimmedEmail}.`
     );
   };
 
@@ -80,11 +117,15 @@ export default function LoginScreen({
     setErrors({});
     setInfoMessage('');
     if (onGoogleLogin) {
-      onGoogleLogin({
-        name: 'John Farmer',
-        email: 'john.farmer@gmail.com',
-        authMethod: 'google',
-      });
+      onGoogleLogin();
+    }
+  };
+
+  const handleFacebookPress = () => {
+    setErrors({});
+    setInfoMessage('');
+    if (onFacebookLogin) {
+      onFacebookLogin();
     }
   };
 
@@ -188,11 +229,22 @@ export default function LoginScreen({
         </View>
 
         <CustomButton
-          title="Continue with Google"
+          title="Continue with Google (Gmail)"
           variant="outline"
           size="md"
           leftIcon="G"
+          disabled={loading}
           onPress={handleGooglePress}
+          style={styles.socialButton}
+        />
+
+        <CustomButton
+          title="Continue with Facebook"
+          variant="outline"
+          size="md"
+          leftIcon="f"
+          disabled={loading}
+          onPress={handleFacebookPress}
         />
       </View>
 
@@ -294,6 +346,9 @@ const styles = StyleSheet.create({
   },
   loginButton: {
     marginTop: SPACING.xs,
+  },
+  socialButton: {
+    marginBottom: SPACING.sm,
   },
   dividerRow: {
     flexDirection: 'row',

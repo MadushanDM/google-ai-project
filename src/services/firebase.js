@@ -16,6 +16,13 @@ export const firebaseConfig = {
   appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID || '',
 };
 
+export const oauthConfig = {
+  googleWebClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '',
+  googleAndroidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || '',
+  googleIosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || '',
+  facebookAppId: process.env.EXPO_PUBLIC_FACEBOOK_APP_ID || '',
+};
+
 function hasValidEnvValue(value) {
   return Boolean(value && !value.startsWith('your_') && !value.startsWith('your-'));
 }
@@ -25,6 +32,15 @@ export const isFirebaseConfigured =
   hasValidEnvValue(firebaseConfig.authDomain) &&
   hasValidEnvValue(firebaseConfig.projectId) &&
   hasValidEnvValue(firebaseConfig.appId);
+
+export const isGoogleOAuthConfigured =
+  hasValidEnvValue(oauthConfig.googleWebClientId) ||
+  hasValidEnvValue(oauthConfig.googleAndroidClientId) ||
+  hasValidEnvValue(oauthConfig.googleIosClientId);
+
+export const isFacebookOAuthConfigured = hasValidEnvValue(
+  oauthConfig.facebookAppId
+);
 
 let app = null;
 let auth = null;

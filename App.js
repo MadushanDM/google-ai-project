@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import * as Facebook from 'expo-auth-session/providers/facebook';
+import * as Google from 'expo-auth-session/providers/google';
+import * as WebBrowser from 'expo-web-browser';
 import { StatusBar } from 'expo-status-bar';
 import {
   Platform,
@@ -35,12 +38,22 @@ import WelcomeScreen from './src/screens/WelcomeScreen';
 import {
   formatFirebaseError,
   loginUser,
+  loginWithFacebookCredential,
+  loginWithGoogleCredential,
   logoutUser,
   registerUser,
+  resetPassword,
   subscribeToAuthChanges,
   updateUserProfile,
 } from './src/services/authService';
-import { isFirebaseConfigured } from './src/services/firebase';
+import {
+  isFacebookOAuthConfigured,
+  isFirebaseConfigured,
+  isGoogleOAuthConfigured,
+  oauthConfig,
+} from './src/services/firebase';
+
+WebBrowser.maybeCompleteAuthSession();
 
 const FARMER_TABS = [
   { key: 'home', label: 'Home', icon: '⌂' },
@@ -221,13 +234,30 @@ export default function App() {
   const [favorites, setFavorites] = useState({ 'farm-1': true });
   const [overlayScreen, setOverlayScreen] = useState('');
 
+  const [_googleRequest, googleResponse, promptGoogleAsync] =
+    Google.useIdTokenAuthRequest({
+      clientId: oauthConfig.googleWebClientId || 'unconfigured',
+      androidClientId: oauthConfig.googleAndroidClientId || 'unconfigured',
+      iosClientId: oauthConfig.googleIosClientId || 'unconfigured',
+    });
+
+  const [_fbRequest, facebookResponse, promptFacebookAsync] =
+    Facebook.useAuthRequest({
+      clientId: oauthConfig.facebookAppId || 'unconfigured',
+    });
+
   useEffect(() => {
     const unsubscribe = subscribeToAuthChanges((profile) => {
       if (profile) {
         setUser(profile);
         setPendingRegistration(null);
         setCurrentScreen((prev) => {
-          if (prev === 'splash' || prev === 'welcome' || prev === 'login' || prev === 'register') {
+          if (
+            prev === 'splash' ||
+            prev === 'welcome' ||
+            prev === 'login' ||
+            prev === 'register'
+          ) {
             return profile.role ? 'home' : 'roleSelection';
           }
           return prev;
@@ -236,6 +266,112 @@ export default function App() {
     });
     return unsubscribe;
   }, []);
+
+  useEffect(() => {
+    if (googleResponse?.type === 'success') {
+      const idToken =
+        googleResponse.params?.id_token ||
+        googleResponse.authentication?.idToken;
+      if (idToken) {
+        setAuthError('');
+        setAuthLoading(true);
+        loginWithGoogleCredential(idToken)
+          .then((profile) => {
+            setPendingRegistration(null);
+            setUser(profile);
+            setCurrentScreen(profile.role ? 'home' : 'roleSelection');
+          })
+          .catch((error) => setAuthError(formatFirebaseError(error)))
+          .finally(() => setAuthLoading(false));
+      }
+    } else if (googleResponse?.type === 'error') {
+      setAuthError('Google (Gmail) sign-in failed. Please try again.');
+    }
+  }, [googleResponse]);
+
+  useEffect(() => {
+    if (facebookResponse?.type === 'success') {
+      const accessToken =
+        facebookResponse.params?.access_token ||
+        facebookResponse.authentication?.accessToken;
+      if (accessToken) {
+        setAuthError('');
+        setAuthLoading(true);
+        loginWithFacebookCredential(accessToken)
+          .then((profile) => {
+            setPendingRegistration(null);
+            setUser(profile);
+            setCurrentScreen(profile.role ? 'home' : 'roleSelection');
+          })
+          .catch((error) => setAuthError(formatFirebaseError(error)))
+          .finally(() => setAuthLoading(false));
+      }
+    } else if (facebookResponse?.type === 'error') {
+      setAuthError('Facebook verification failed. Please try again.');
+    }
+  }, [facebookResponse]);
+
+  const handleGoogleAuthPress = async (origin) => {
+    setAuthError('');
+    setAuthOrigin(origin);
+    if (!isFirebaseConfigured) {
+      setAuthLoading(true);
+      try {
+        const profile = await loginWithGoogleCredential();
+        setPendingRegistration(null);
+        setUser(profile);
+        setCurrentScreen(profile.role ? 'home' : 'roleSelection');
+      } catch (error) {
+        setAuthError(formatFirebaseError(error));
+      } finally {
+        setAuthLoading(false);
+      }
+      return;
+    }
+
+    if (!isGoogleOAuthConfigured) {
+      setAuthError(
+        'Google (Gmail) OAuth client IDs are not set in .env yet. Add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID (or Android/iOS client ID).'
+      );
+      return;
+    }
+    await promptGoogleAsync();
+  };
+
+  const handleFacebookAuthPress = async (origin) => {
+    setAuthError('');
+    setAuthOrigin(origin);
+    if (!isFirebaseConfigured) {
+      setAuthLoading(true);
+      try {
+        const profile = await loginWithFacebookCredential();
+        setPendingRegistration(null);
+        setUser(profile);
+        setCurrentScreen(profile.role ? 'home' : 'roleSelection');
+      } catch (error) {
+        setAuthError(formatFirebaseError(error));
+      } finally {
+        setAuthLoading(false);
+      }
+      return;
+    }
+
+    if (!isFacebookOAuthConfigured) {
+      setAuthError(
+        'Facebook App ID is not set in .env yet. Add EXPO_PUBLIC_FACEBOOK_APP_ID to enable live Facebook verification.'
+      );
+      return;
+    }
+    await promptFacebookAsync();
+  };
+
+  const handleForgotPassword = async (email) => {
+    try {
+      return await resetPassword(email);
+    } catch (error) {
+      throw new Error(formatFirebaseError(error));
+    }
+  };
 
   const handleLoginSubmit = async ({ email, password }) => {
     setAuthError('');
@@ -687,11 +823,9 @@ export default function App() {
             setCurrentScreen('welcome');
           }}
           onLoginSuccess={handleLoginSubmit}
-          onGoogleLogin={() =>
-            setAuthError(
-              'Google Sign-In requires OAuth client setup. Use Email & Password with Firebase Auth.'
-            )
-          }
+          onGoogleLogin={() => handleGoogleAuthPress('login')}
+          onFacebookLogin={() => handleFacebookAuthPress('login')}
+          onForgotPassword={handleForgotPassword}
           onNavigateToRegister={() => {
             setAuthError('');
             setCurrentScreen('register');
@@ -710,11 +844,8 @@ export default function App() {
             setCurrentScreen('welcome');
           }}
           onRegisterSuccess={handleRegisterContinue}
-          onGoogleRegister={() =>
-            setAuthError(
-              'Google Sign-Up requires OAuth client setup. Use Email & Password with Firebase Auth.'
-            )
-          }
+          onGoogleRegister={() => handleGoogleAuthPress('register')}
+          onFacebookRegister={() => handleFacebookAuthPress('register')}
           onNavigateToLogin={() => {
             setAuthError('');
             setCurrentScreen('login');

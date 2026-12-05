@@ -23,6 +23,7 @@ export default function RegisterScreen({
   onBack,
   onRegisterSuccess,
   onGoogleRegister,
+  onFacebookRegister,
   onNavigateToLogin,
 }) {
   const [fullName, setFullName] = useState('');
@@ -70,11 +71,14 @@ export default function RegisterScreen({
   const handleGooglePress = () => {
     setErrors({});
     if (onGoogleRegister) {
-      onGoogleRegister({
-        name: 'Maya Harvest',
-        email: 'maya.harvest@gmail.com',
-        authMethod: 'google',
-      });
+      onGoogleRegister();
+    }
+  };
+
+  const handleFacebookPress = () => {
+    setErrors({});
+    if (onFacebookRegister) {
+      onFacebookRegister();
     }
   };
 
@@ -168,11 +172,22 @@ export default function RegisterScreen({
         </View>
 
         <CustomButton
-          title="Continue with Google"
+          title="Continue with Google (Gmail)"
           variant="outline"
           size="md"
           leftIcon="G"
+          disabled={loading}
           onPress={handleGooglePress}
+          style={styles.socialButton}
+        />
+
+        <CustomButton
+          title="Continue with Facebook"
+          variant="outline"
+          size="md"
+          leftIcon="f"
+          disabled={loading}
+          onPress={handleFacebookPress}
         />
       </View>
 
@@ -233,6 +248,9 @@ const styles = StyleSheet.create({
   },
   signUpButton: {
     marginTop: SPACING.xs,
+  },
+  socialButton: {
+    marginBottom: SPACING.sm,
   },
   errorBanner: {
     backgroundColor: COLORS.dangerLight,
